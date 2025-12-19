@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Classroom Question Wheel</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            text-align: center;
+            font-size: 1.8rem;
+        }
+
+        .counter {
+            font-size: 1rem;
+            color: #666;
+            margin-bottom: 20px;
+            background: #fff;
+            padding: 5px 15px;
+            border-radius: 15px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .wheel-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            aspect-ratio: 1 / 1;
+            margin-bottom: 30px;
+        }
+
+        #canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            transition: all 0.5s ease;
+        }
+
+        #pointer {
+            position: absolute;
+            top: -5%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 20px solid transparent;
+            border-right: 20px solid transparent;
+            border-top: 40px solid #ff3e3e;
+            z-index: 10;
+            filter: drop-shadow(0 4px 4px rgba(0,0,0,0.3));
+        }
+
+        #spinBtn {
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(76, 175, 80, 0.4);
+            transition: transform 0.2s, background 0.2s;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #spinBtn:active {
+            transform: scale(0.95);
+        }
+
+        #spinBtn:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        #result-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+            z-index: 100;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        #result-card {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            width: 100%;
+            max-width: 500px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+            transform: scale(0.8);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        #result-overlay.visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        #result-overlay.visible #result-card {
+            transform: scale(1);
+        }
+
+        .question-number {
+            font-size: 1rem;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 10px;
+        }
+
+        .question-text {
+            font-size: 1.8rem;
+            color: #222;
+            font-weight: bold;
+            line-height: 1.3;
+        }
+
+        .close-hint {
+            margin-top: 25px;
+            font-size: 0.9rem;
+            color: #666;
+            padding: 10px 20px;
+            border: 2px solid #4CAF50;
+            background-color: #e8f5e9;
+            color: #2e7d32;
+            border-radius: 8px;
+            display: inline-block;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        
+        .close-hint:hover {
+            background-color: #c8e6c9;
+        }
+
+        @media (max-width: 480px) {
+            h1 { font-size: 1.5rem; }
+            .question-text { font-size: 1.4rem; }
+            #spinBtn { padding: 12px 30px; font-size: 1rem; }
+            #pointer {
+                border-left: 15px solid transparent;
+                border-right: 15px solid transparent;
+                border-top: 30px solid #ff3e3e;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Past Tense Question Wheel</h1>
+    <div class="counter" id="counter">Questions Remaining: 20</div>
+
+    <div class="wheel-container">
+        <div id="pointer"></div>
+        <canvas id="canvas" width="500" height="500"></canvas>
+    </div>
+
+    <button id="spinBtn">SPIN</button>
+
+    <div id="result-overlay">
+        <div id="result-card">
+            <div class="question-number" id="q-label">Selected Question</div>
+            <div class="question-text" id="q-text">Ready?</div>
+            <div class="close-hint" onclick="closeModal()">Complete & Remove Question</div>
+        </div>
+    </div>
+
+    <script>
+        // UPDATED QUESTIONS LIST
+        let questions = [
+            "What did you do yesterday after school?",
+            "Where did you go last weekend?",
+            "What time did you wake up this morning?",
+            "What did you eat for breakfast today?",
+            "Who did you talk to yesterday?",
+            "What did you watch on TV last night?",
+            "Did you study English yesterday? What did you study?",
+            "Where did you spend your last holiday?",
+            "What did you buy the last time you went shopping?",
+            "Which book or movie did you finish recently?",
+            "Did you meet anyone new last week? Who was it?",
+            "What did you do on your birthday last year?",
+            "Where did you go with your friends last month?",
+            "What subjects did you like when you were in primary school?",
+            "What games did you play when you were a child?",
+            "Which place did you visit recently?",
+            "Did you help anyone recently? What did you do?",
+            "What did your family do last night?",
+            "Did you feel happy yesterday? Why/why not?",
+            "What sport or activity did you do last week?"
+        ];
+
+        const colors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8', '#F7DC6F', '#BB8FCE', '#F1948A', '#82E0AA', '#D7BDE2'];
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spinBtn');
+        const resultOverlay = document.getElementById('result-overlay');
+        const qLabel = document.getElementById('q-label');
+        const qText = document.getElementById('q-text');
+        const counter = document.getElementById('counter');
+
+        let startAngle = 0;
+        let arc = Math.PI / (questions.length / 2);
+        let spinTimeout = null;
+        let spinAngleStart = 10;
+        let spinTime = 0;
+        let spinTimeTotal = 0;
+        let isSpinning = false;
+        
+        // Track the index of the currently selected question
+        let currentSelectionIndex = -1;
+
+        function updateCounter() {
+            counter.innerText = "Questions Remaining: " + questions.length;
+        }
+
+        function drawRouletteWheel() {
+            const outsideRadius = 250;
+            const insideRadius = 50;
+            const centerX = 250;
+            const centerY = 250;
+            
+            ctx.clearRect(0, 0, 500, 500);
+            
+            ctx.strokeStyle = "white";
+            ctx.lineWidth = 2;
+            ctx.font = 'bold 14px Helvetica, Arial';
+            ctx.textBaseline = "middle"; 
+            
+            if (questions.length === 0) {
+                ctx.font = 'bold 30px Helvetica, Arial';
+                ctx.fillStyle = "#333";
+                ctx.textAlign = "center";
+                ctx.fillText("All Done!", centerX, centerY);
+                return;
+            }
+
+            for(let i = 0; i < questions.length; i++) {
+                const angle = startAngle + i * arc;
+                
+                // Draw Wedge
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, outsideRadius, angle, angle + arc, false);
+                ctx.arc(centerX, centerY, insideRadius, angle + arc, angle, true);
+                ctx.stroke();
+                ctx.fill();
+                
+                // Draw Text
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(angle + arc / 2);
+                ctx.textAlign = "right"; 
+                ctx.fillStyle = "white";
+                
+                let text = questions[i];
+                if(text.length > 22) {
+                    text = text.substring(0, 22) + "..";
+                }
+
+                ctx.fillText(text, outsideRadius - 10, 0);
+                ctx.restore();
+            }
+
+            // Center Circle
+            ctx.fillStyle = "white";
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, insideRadius - 5, 0, 2 * Math.PI);
+            ctx.fill();
+        }
+
+        function spin() {
+            if(isSpinning || questions.length === 0) return;
+            isSpinning = true;
+            spinBtn.disabled = true;
+            
+            spinAngleStart = Math.random() * 10 + 10;
+            spinTime = 0;
+            spinTimeTotal = Math.random() * 3000 + 4000;
+            rotateWheel();
+        }
+
+        function rotateWheel() {
+            spinTime += 30;
+            if(spinTime >= spinTimeTotal) {
+                stopRotateWheel();
+                return;
+            }
+            const spinAngle = spinAngleStart - easeOut(spinTime, 0, spinAngleStart, spinTimeTotal);
+            startAngle += (spinAngle * Math.PI / 180);
+            drawRouletteWheel();
+            spinTimeout = requestAnimationFrame(rotateWheel);
+        }
+
+        function stopRotateWheel() {
+            cancelAnimationFrame(spinTimeout);
+            isSpinning = false;
+            spinBtn.disabled = false;
+            
+            const degrees = startAngle * 180 / Math.PI + 90;
+            const arcd = arc * 180 / Math.PI;
+            const index = Math.floor((360 - degrees % 360) / arcd);
+            
+            // Handle edge case where math might result in index == questions.length
+            const safeIndex = index >= questions.length ? 0 : index;
+            
+            showResult(safeIndex);
+        }
+
+        function easeOut(t, b, c, d) {
+            const ts = (t/=d)*t;
+            const tc = ts*t;
+            return b+c*(tc + -3*ts + 3*t);
+        }
+
+        function showResult(index) {
+            currentSelectionIndex = index; // Store which index was hit
+            setTimeout(() => {
+                qText.innerText = questions[index];
+                resultOverlay.classList.add('visible');
+            }, 200);
+        }
+
+        function closeModal() {
+            resultOverlay.classList.remove('visible');
+
+            // Wait for fade out animation, then remove the question and redraw
+            setTimeout(() => {
+                if (currentSelectionIndex > -1) {
+                    // Remove the question from the array
+                    questions.splice(currentSelectionIndex, 1);
+                    currentSelectionIndex = -1; // Reset
+
+                    // Recalculate Arc Size for remaining questions
+                    if (questions.length > 0) {
+                        arc = Math.PI / (questions.length / 2);
+                        drawRouletteWheel();
+                    } else {
+                        // Game Over state
+                        ctx.clearRect(0,0,500,500);
+                        drawRouletteWheel(); // Draws "All Done" text
+                        spinBtn.disabled = true;
+                        spinBtn.innerText = "Finished";
+                        spinBtn.style.backgroundColor = "#ccc";
+                    }
+                    updateCounter();
+                }
+            }, 300);
+        }
+
+        // Initialize
+        drawRouletteWheel();
+        updateCounter();
+        spinBtn.addEventListener('click', spin);
+
+    </script>
+</body>
+</html>
